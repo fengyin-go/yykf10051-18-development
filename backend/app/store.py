@@ -52,6 +52,21 @@ class Store:
         ).fetchone()
         return json.loads(row[0]) if row else []
 
+    def write(self, module, records):
+        """写入指定模块记录；处于 edit 事务内时复用同一连接，保证跨模块写入原子提交。"""
+        payload = json.dumps(records, ensure_ascii=False)
+        active = self.active.get()
+        if active:
+            db, _current, _records = active
+            db.execute(
+                "INSERT OR REPLACE INTO modules VALUES (?,?)", (module, payload)
+            )
+            return
+        with closing(self.connect()) as db, db:
+            db.execute(
+                "INSERT OR REPLACE INTO modules VALUES (?,?)", (module, payload)
+            )
+
     def module_names(self):
         return sorted(SEED_ROWS)
 

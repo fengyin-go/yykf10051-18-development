@@ -68,3 +68,90 @@ export async function loadOverview(): Promise<OverviewResult> {
   if (!response.ok) throw new Error('运营概览读取失败')
   return await response.json()
 }
+
+// ---- 验收结算凭据包：完工验收按批次签发核对清册，结算员凭清册确认费用台账 ----
+
+export type SettlementLine = {
+  类型: string
+  单号: string
+  金额: number
+  来源id: number
+}
+
+export type SettlementReceipt = {
+  回执编号: string
+  凭据编号: string
+  验收批次: string
+  核销金额: number
+  冲销金额: number
+  结算员: string
+  办结时间: string
+  明细: SettlementLine[]
+}
+
+export type SettlementVoucher = {
+  id: number
+  凭据编号: string
+  验收批次: string
+  结算员: string
+  请求号: string
+  明细: SettlementLine[]
+  总金额: number
+  状态: string
+  签发时间: string
+  办结时间: string | null
+  核销回执: SettlementReceipt | null
+}
+
+export type SettlementResult = {
+  ok: boolean
+  message: string
+  voucher?: SettlementVoucher | null
+}
+
+export async function issueSettlement(payload: {
+  批次号: string
+  结算员: string
+  请求号?: string
+}): Promise<SettlementResult> {
+  const response = await request('/api/accept/settlement/issue', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return await response.json()
+}
+
+export async function listSettlement(
+  batch: string,
+): Promise<{ ok: boolean; items: SettlementVoucher[]; total: number }> {
+  const response = await request(`/api/accept/settlement/${encodeURIComponent(batch)}`)
+  if (!response.ok) throw new Error('核对清册读取失败')
+  return await response.json()
+}
+
+export async function settleSettlement(
+  batch: string,
+  voucherNo: string,
+): Promise<SettlementResult> {
+  const response = await request(
+    `/api/accept/settlement/${encodeURIComponent(batch)}/settle`,
+    { method: 'POST', body: JSON.stringify({ 凭据编号: voucherNo }) },
+  )
+  return await response.json()
+}
+
+export async function downloadSettlement(batch: string, voucherNo?: string): Promise<void> {
+  const query = voucherNo ? `?${new URLSearchParams({ 凭据编号: voucherNo })}` : ''
+  const response = await request(
+    `/api/accept/settlement/${encodeURIComponent(batch)}/export${query}`,
+  )
+  if (!response.ok) throw new Error('核销凭据包导出失败')
+  const url = URL.createObjectURL(await response.blob())
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = `settlement-${batch}.csv`
+  document.body.appendChild(anchor)
+  anchor.click()
+  document.body.removeChild(anchor)
+  URL.revokeObjectURL(url)
+}
